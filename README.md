@@ -1,137 +1,145 @@
-# KODA, projekt nr 4: kod Golomba i wykładniczy kod Golomba
+# KODA project no. 4: Golomb and exponential Golomb codes
 
-Koder i dekoder bezstratny dla 8-bitowych plików PGM oraz skrypty do pomiarów,
-zgodnie z założeniami z etapu 2.
+Lossless encoder and decoder for 8-bit PGM files, plus measurement scripts
+following the stage 2 assumptions.
 
-## Wymagania
+## Setup
 
-- Python 3.9 lub nowszy
-- `pip install -r requirements.txt` (NumPy; pandas i Matplotlib do wykresów; pytest do testów)
-- opcjonalnie `pip install numba` (dekoder z flagą `--numba`)
-
-Skrypty zakładają taki układ katalogów (domyślne ścieżki do danych testowych):
+Requires [uv](https://docs.astral.sh/uv/). Python 3.13 is pinned in `.python-version`.
 
 ```
-KODA/
-  code/               <- ten katalog
-  obrazy_testowe/     barbara.pgm, boat.pgm, ...
-  rozklady_testowe/   geometr_05.pgm, laplace_10.pgm, ...
+uv sync                         # encoder/decoder + dev tools (pytest, ruff, ty)
+uv sync --all-extras            # + numba (fast decoder) and matplotlib/pandas (plots)
 ```
 
-Wszystkie polecenia uruchamia się z katalogu `code`.
+numba is pinned to 0.62, the last release with macOS x86_64 wheels.
 
-## Koder i dekoder
-
-```
-python koder.py <plik.pgm> <plik_wy> --kod golomb|expgolomb --param <m lub k>|auto
-                --tryb raw|center|diff [--pred left|med] [--c <przesunięcie>]
-python dekoder.py <plik_we> <plik.pgm> [--numba]
-```
-
-Przykłady:
+Test data lives in `data/`:
 
 ```
-python koder.py ../obrazy_testowe/lena.pgm lena.kgl --kod golomb --param auto --tryb diff --pred med
-python dekoder.py lena.kgl lena_odtw.pgm
-
-python koder.py ../rozklady_testowe/laplace_10.pgm l10.kgl --kod expgolomb --param 3 --tryb center
-python dekoder.py l10.kgl l10_odtw.pgm
+data/
+  images/          barbara.pgm, boat.pgm, chronometer.pgm, lena.pgm, mandril.pgm, peppers.pgm
+  distributions/   geometr_05.pgm, laplace_10.pgm, normal_30.pgm, uniform.pgm, ...
 ```
 
-Koder wypisuje jedną linię z wynikiem, np.
-`symbole=262144 bity=1212595 param=6 kod=golomb tryb=diff pred=med c=0 bajty_wy=151634 czas=0.0313`.
+## Encoder and decoder
 
-Tryby przygotowania danych:
+```
+uv run koda-encode <input.pgm> <output> --code golomb|expgolomb --param <m or k>|auto
+                   --mode raw|center|diff [--predictor left|med] [--offset <c>]
+uv run koda-decode <input> <output.pgm> [--numba]
+```
 
-| Tryb | Kodowany ciąg | Dla danych |
+Examples:
+
+```
+uv run koda-encode data/images/lena.pgm lena.kgl --code golomb --param auto --mode diff --predictor med
+uv run koda-decode lena.kgl lena_out.pgm
+
+uv run koda-encode data/distributions/laplace_10.pgm l10.kgl --code expgolomb --param 3 --mode center
+uv run koda-decode l10.kgl l10_out.pgm
+```
+
+The encoder prints a single result line, e.g.
+`symbols=262144 bits=1212595 param=6 code=golomb mode=diff predictor=med offset=0 output_bytes=151634 time=0.0313`.
+
+Data preparation modes:
+
+| Mode | Encoded sequence | For data |
 | --- | --- | --- |
-| `raw` | wartość − c (domyślnie c = najmniejsza wartość w pliku) | geometryczne, równomierne |
-| `center` | M(wartość − c), c = zaokrąglona średnia | normalne, Laplace'a |
-| `diff` | M(błąd predykcji), predyktor `left` lub `med` | obrazy |
+| `raw` | value − c (by default c = minimum value in the file) | geometric, uniform |
+| `center` | M(value − c), c = rounded mean | normal, Laplace |
+| `diff` | M(prediction error), predictor `left` or `med` | images |
 
-M(e) = 2e dla e ≥ 0 oraz −2e − 1 dla e < 0.
+M(e) = 2e for e ≥ 0 and −2e − 1 for e < 0.
 
-Predyktor `left` to lewy sąsiad. W pierwszej kolumnie używany jest piksel powyżej, a dla pierwszego piksela wartość 128. Predyktor `med` to predyktor medianowy z JPEG-LS (sąsiedzi: lewy, górny, lewy-górny).
+The `left` predictor is the left neighbour. In the first column the pixel above
+is used, and 128 for the first pixel. The `med` predictor is the JPEG-LS median
+predictor (neighbours: left, above, above-left).
 
 `--param auto`:
 
-- Golomb: m = ⌈log(1 + ρ) / log(1/ρ)⌉, gdzie ρ = μ / (1 + μ), a μ to średnia kodowanego ciągu.
-- Exp-Golomb: k, które minimalizuje oczekiwaną długość słowa przy rozkładzie geometrycznym o tej samej średniej.
+- Golomb: m = ⌈log(1 + ρ) / log(1/ρ)⌉, where ρ = μ / (1 + μ) and μ is the mean of the encoded sequence.
+- Exp-Golomb: the k minimising the expected codeword length for a geometric distribution with the same mean.
 
-### Format pliku skompresowanego
+### Compressed file format
 
-| Pole | Bajty | Zawartość |
+| Field | Bytes | Contents |
 | --- | --- | --- |
-| znacznik | 4 | `KGL1` |
-| kod | 1 | 0 = Golomb, 1 = Exp-Golomb |
-| parametr | 4 | m albo k |
-| tryb i predyktor | 1 | młodsze 4 bity: tryb (0 raw, 1 center, 2 diff); starsze: predyktor (0 left, 1 med) |
-| przesunięcie | 1 | c |
-| liczba symboli | 8 | |
-| długość nagłówka PGM | 2 | |
-| nagłówek PGM | zmienna | kopia oryginalnego nagłówka |
-| strumień bitów | zmienna | słowa od najstarszego bitu, ostatni bajt dopełniony zerami |
+| magic | 4 | `KGL1` |
+| code | 1 | 0 = Golomb, 1 = Exp-Golomb |
+| parameter | 4 | m or k |
+| mode and predictor | 1 | low 4 bits: mode (0 raw, 1 center, 2 diff); high: predictor (0 left, 1 med) |
+| offset | 1 | c |
+| symbol count | 8 | |
+| PGM header length | 2 | |
+| PGM header | variable | copy of the original header |
+| bit stream | variable | codewords MSB first, last byte padded with zeros |
 
-Stała część nagłówka ma 21 bajtów, wszystkie liczby są zapisane w kolejności big-endian. Dekoder nie potrzebuje żadnego dodatkowego pliku.
+The fixed header part is 21 bytes, all numbers are big-endian. The decoder needs
+no additional file.
 
-Słowa kodowe zapisywane są w konwencji z wykładu:
+Codewords follow the lecture convention:
 
-- Golomb: iloraz jako q jedynek zakończonych zerem, reszta kodem dwójkowym obciętym.
-- Exp-Golomb: z zer, potem x = n + 2^k dwójkowo.
+- Golomb: quotient as q ones terminated by a zero, remainder in truncated binary.
+- Exp-Golomb: z zeros, then x = n + 2^k in binary.
 
-## Pliki
+## Layout
 
-| Plik | Zawartość |
+| Path | Contents |
 | --- | --- |
-| `wspolne.py` | wspólny moduł: PGM, predykcja, kody, zapis i odczyt bitów, dobór parametru, nagłówek |
-| `koder.py`, `dekoder.py` | dwie odrębne aplikacje, wymieniają dane tylko przez plik |
-| `analiza.py` | histogramy, entropia (liczona niezależnie od kodera), parametry auto |
-| `eksperymenty.py` | pełna siatka parametrów: koder i dekoder jako osobne procesy, kontrola SHA-256, wyniki w CSV |
-| `porownaj_numba.py` | czasy kodowania i dekodowania bez numby i z numbą, w procesie i dla całego `dekoder.py` |
-| `wykresy.py` | wykresy L(m), L(k), zestawienia redundancji, histogramy |
-| `tests/` | testy pytest |
+| `src/koda/pgm.py` | PGM reading |
+| `src/koda/preprocessing.py` | modes, predictors, signed mapping, restoring |
+| `src/koda/codes.py` | codeword lengths, encoding, decoding (+ numba loops) |
+| `src/koda/parameters.py` | auto selection of m and k, expected length |
+| `src/koda/container.py` | compressed file header |
+| `src/koda/analysis.py` | entropy, histograms, file statistics |
+| `src/koda/encoder.py`, `decoder.py` | two separate CLI apps, exchanging data only through the file |
+| `scripts/analyze.py` | entropy and auto parameters of the test files |
+| `scripts/experiments.py` | full parameter grid: encoder and decoder as separate processes, SHA-256 check |
+| `scripts/numba_benchmark.py` | encoding/decoding times without and with numba |
+| `scripts/plots.py` | L(m), L(k) plots, redundancy summaries, histograms |
+| `tests/` | pytest tests |
+| `docs/results/` | CSV results |
+| `docs/figures/` | figures |
 
-## Pomiary
-
-```
-python analiza.py ../rozklady_testowe/*.pgm ../obrazy_testowe/*.pgm   # entropie i parametry auto
-python eksperymenty.py --szybko          # mała siatka, ok. 2–3 min
-python eksperymenty.py                   # pełny plan z etapu 2: m = 1..128 i 256, k = 0..8
-python wykresy.py --histogramy
-```
-
-Na Windowsie zamiast `*.pgm` trzeba podać nazwy plików albo użyć `eksperymenty.py` (sam znajduje pliki w katalogach testowych).
-
-`eksperymenty.py` zapisuje:
-
-- `wyniki/wyniki.csv`: jeden wiersz na plik, tryb, predyktor, kod i parametr. Kolumny: L bez nagłówka i z nagłówkiem, H danych surowych i kodowanych, redundancja, efektywność, stopień kompresji, długość oczekiwana z modelu geometrycznego, czasy, bezstratność.
-- `wyniki/podsumowanie.csv`: najlepszy parametr (pełne przeszukanie) i parametr auto dla kodu Golomba, Rice'a (m = 2^k) i Exp-Golomb.
-
-Porównanie czasów bez numby i z numbą (wymaga `pip install numba`, bez niej mierzy tylko wariant bez numby):
+## Measurements
 
 ```
-python porownaj_numba.py
+uv run scripts/analyze.py                 # entropies and auto parameters
+uv run scripts/experiments.py --quick     # small grid
+uv run scripts/experiments.py             # full stage 2 plan: m = 1..128 and 256, k = 0..8
+uv run scripts/numba_benchmark.py
+uv run scripts/plots.py --histograms
 ```
 
-Opcje `eksperymenty.py`:
+`experiments.py` writes:
 
-- `--porownawcze`: dodaje tryb raw dla plików normal/laplace i obrazów.
-- `--powtorzenia N`: uśrednia czasy z N uruchomień.
-- `--procesy N`: liczba równoległych pomiarów.
-- `--m`, `--k`: własna siatka parametrów, np. `--m 1-32,64`.
+- `docs/results/results.csv`: one row per file, mode, predictor, code and parameter.
+  Columns: L without and with header, H of raw and coded data, redundancy,
+  efficiency, compression ratio, expected length from the geometric model, times,
+  losslessness.
+- `docs/results/summary.csv`: best parameter (exhaustive search) and auto
+  parameter for Golomb, Rice (m = 2^k) and Exp-Golomb.
 
-## Testy
+Options: `--comparative` (also raw mode for normal/laplace and images),
+`--repeats N`, `--workers N`, `--m 1-32,64`, `--k 0-5`, `--numba`.
+
+## Development
 
 ```
-python -m pytest -q
+uv run pytest -q
+uv run ruff format && uv run ruff check
+uv run ty check
 ```
 
-Testy obejmują:
+Tests cover:
 
-- słowa kodowe z tablic z wykładu (Golomb m = 1..7, Rice k = 1..3, Exp-Golomb k = 0),
-- zgodność długości słów ze wzorami,
-- koder i dekoder jako osobne procesy na obrazach syntetycznych we wszystkich trybach,
-- przypadki brzegowe: m = 1 z wartością 510, m niebędące potęgą dwójki, pusty ciąg, jeden symbol, obcięty strumień, błędny plik,
-- wszystkie 16 plików testowych z parametrem auto (gdy katalogi z danymi są obok `code`).
+- codewords from the lecture tables (Golomb m = 1..7, Rice k = 1..3, Exp-Golomb k = 0),
+- codeword lengths matching the formulas,
+- encoder and decoder as separate processes on synthetic images in all modes,
+- edge cases: m = 1 with value 510, m not a power of two, empty sequence, single
+  symbol, truncated stream, invalid file,
+- all 16 test files with the auto parameter.
 
-Testy wersji z numbą są pomijane, jeśli numba nie jest zainstalowana.
+numba tests are skipped if numba is not installed.
