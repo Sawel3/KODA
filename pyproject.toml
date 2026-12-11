@@ -1,0 +1,41 @@
+[project]
+name = "koda"
+version = "0.1.0"
+description = "Lossless Golomb and exponential Golomb coder/decoder for 8-bit PGM images (KODA project no. 4)"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "numpy>=2.5",
+]
+
+[project.optional-dependencies]
+numba = ["numba>=0.68"]
+analysis = [
+    "matplotlib>=3.11",
+    "pandas>=3.1",
+]
+
+[project.scripts]
+koda-encode = "koda.encoder:main"
+koda-decode = "koda.decoder:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2",
+    "ruff>=0.17",
+    "ty>=1.4",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
