@@ -1,6 +1,19 @@
+# Python-generated files
 __pycache__/
-*.pyc
+*.py[oc]
+build/
+dist/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Tool caches
 .pytest_cache/
-wyniki/
+.ruff_cache/
+
+# Coder outputs
 *.kgl
-*_odtw.pgm
+*_out.pgm
+
+.DS_Store
