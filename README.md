@@ -122,6 +122,24 @@ uv run scripts/plots.py --histograms
 - `docs/results/summary.csv`: best parameter (exhaustive search) and auto
   parameter for Golomb, Rice (m = 2^k) and Exp-Golomb.
 
+Losslessness is a reported metric: for every measurement the restored file is
+compared with the original by SHA-256 (`lossless` column in `results.csv`,
+`all_lossless` in `summary.csv`, and the `lossless_check.png` figure).
+
+`plots.py` writes to `docs/figures`:
+
+| Figure | Shows |
+| --- | --- |
+| `L_<file>_<config>.png` | mean length versus m and k, entropy, auto parameter |
+| `redundancy_<group>.png` | L − H of the best parameter, Golomb / Rice / Exp-Golomb |
+| `compression_ratio.png` | input / output size (below 1 = expansion) |
+| `auto_vs_best.png` | extra bits of the mean-based rule versus exhaustive search |
+| `prediction_gain.png` | image entropy before and after left / MED prediction |
+| `model_vs_measured.png` | measured length versus the geometric model |
+| `lossless_check.png` | SHA-256 verification for every file, code and parameter |
+| `numba_times.png` | decoding time without and with numba |
+| `hist_*.png` | histograms of raw and coded data |
+
 Options: `--comparative` (also raw mode for normal/laplace and images),
 `--repeats N`, `--workers N`, `--m 1-32,64`, `--k 0-5`, `--numba`.
 
