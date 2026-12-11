@@ -1,0 +1,7 @@
+plik,grupa,tryb,pred,kod,H_surowe,H_kodowane,param_najlepszy,L_najlepsze,param_auto,L_auto,redundancja,efektywnosc_proc,stopien_kompresji,wszystkie_bezstratne
+lena.pgm,obraz,diff,left,golomb,7.44506,5.04766,9,5.15989,9,5.15989,0.11222,97.825,1.5501,1
+lena.pgm,obraz,diff,left,rice,7.44506,5.04766,3,5.18245,,,0.13479,97.399,1.54335,1
+lena.pgm,obraz,diff,left,expgolomb,7.44506,5.04766,3,5.27217,3,5.27217,0.22451,95.742,1.5171,1
+lena.pgm,obraz,diff,med,golomb,7.44506,4.54593,6,4.62568,6,4.62568,0.07975,98.276,1.72904,1
+lena.pgm,obraz,diff,med,rice,7.44506,4.54593,3,4.68191,,,0.13598,97.096,1.70829,1
+lena.pgm,obraz,diff,med,expgolomb,7.44506,4.54593,2,4.79766,2,4.79766,0.25173,94.753,1.66709,1
