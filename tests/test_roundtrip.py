@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from koda._jit import numba_available
 from koda.analysis import default_mode
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -99,13 +100,33 @@ def test_invalid_compressed_file(tmp_path):
     assert r.returncode != 0 and "error" in r.stderr
 
 
+NUMBA = pytest.mark.skipif(not numba_available(), reason="numba is not installed")
+
+
 @pytest.mark.skipif(not TEST_FILES, reason="no test data in data/")
 @pytest.mark.parametrize("path", TEST_FILES, ids=lambda p: p.name)
-def test_test_files_auto(tmp_path, path):
+@pytest.mark.parametrize("decoder_args", [[], pytest.param(["--numba"], marks=NUMBA)],
+                         ids=["python", "numba"])  # fmt: skip
+def test_test_files_auto(tmp_path, path, decoder_args):
     mode = default_mode(path).name.lower()
     for code in ("golomb", "expgolomb"):
         for predictor in ("left", "med") if mode == "diff" else ("left",):
             run("encoder", path, tmp_path / "x.kgl", "--code", code, "--param", "auto",
                 "--mode", mode, "--predictor", predictor)  # fmt: skip
-            run("decoder", tmp_path / "x.kgl", tmp_path / "out.pgm")
+            run("decoder", tmp_path / "x.kgl", tmp_path / "out.pgm", *decoder_args)
             assert (tmp_path / "out.pgm").read_bytes() == path.read_bytes()
+
+
+@NUMBA
+@pytest.mark.parametrize("name", list(synthetic_images()))
+@pytest.mark.parametrize("code,param", [("golomb", "1"), ("golomb", "5"), ("expgolomb", "3")])
+@pytest.mark.parametrize(
+    "mode,predictor", [("raw", "left"), ("center", "left"), ("diff", "left"), ("diff", "med")]
+)
+def test_lossless_synthetic_numba(tmp_path, name, code, param, mode, predictor):
+    src = tmp_path / "in.pgm"
+    write_pgm(src, synthetic_images()[name])
+    run("encoder", src, tmp_path / "x.kgl", "--code", code, "--param", param,
+        "--mode", mode, "--predictor", predictor)  # fmt: skip
+    run("decoder", tmp_path / "x.kgl", tmp_path / "out.pgm", "--numba")
+    assert (tmp_path / "out.pgm").read_bytes() == src.read_bytes()
